@@ -279,7 +279,22 @@ final class TunnelManager {
                 connectedAt = Date()
                 phase = .connected
             }
+
+            if Self.shouldSurfaceEngineLog(body) {
+                emit(body)
+            }
         }
+    }
+
+    /// 只把对排错有价值的引擎日志推到界面（拨号失败、ACL 拒绝、规则重载、错误等），
+    /// 避免每条普通连接刷屏把日志框撑爆。
+    private static func shouldSurfaceEngineLog(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        let keywords = [
+            "隧道拨号失败", "直连代理不可用", "已重载分流规则", "规则文件有错",
+            "acl:", "failed", "error", "refused", "unreachable", "timeout", "shutdown"
+        ]
+        return keywords.contains { lower.contains($0) }
     }
 
     private func emit(_ line: String) {
@@ -351,7 +366,9 @@ final class TunnelManager {
                 let name = trimmed
                     .replacingOccurrences(of: "interface:", with: "")
                     .trimmingCharacters(in: .whitespaces)
-                if !name.isEmpty { return name }
+                if !name.isEmpty && !name.hasPrefix("utun") && !name.hasPrefix("lo") {
+                    return name
+                }
             }
         }
         return "en0"

@@ -41,12 +41,17 @@ func ServeRouter(bindAddr string, vpnDialer *dial.Dialer, resolver *resolve.Reso
 			if err == nil {
 				return conn, nil
 			}
-			// 隧道这条腿走不通就退回直连，有两种常见原因：
+			// 私有内网地址（10.x / 172.16-31.x / 192.168.x）隧道失败时不回落直连：
+			// 本机开着 TUN 模式梯子时，直连会被虚拟网卡代答假握手，
+			// 既会把内网连接漏进外部代理，也会让 SSH 卡在 banner 超时、掩盖真实隧道报错。
+			if ip != nil && ip.IsPrivate() {
+				log.Printf("隧道拨号失败（%v），内网地址 %s 不回落直连", err, addr)
+				return nil, err
+			}
+			// 公网目标隧道走不通就退回直连，有两种常见原因：
 			//   1. ErrACLDenied：目标不在学校下发的资源列表里；
 			//   2. 服务端拒绝：jwc、cs 这类公网站点会回
 			//      "tcp tunnel connection not allowed"。
-			// 这两种目标本来就公网可达，直连即可；真正的内网地址直连也到不了
-			// （拨过去只会超时），所以回落不会把内网流量漏到公网。
 			log.Printf("隧道拨号失败（%v），%s 改走直连", err, addr)
 			if directConn, directErr := direct.DialContext(ctx, network, addr); directErr == nil {
 				return directConn, nil
